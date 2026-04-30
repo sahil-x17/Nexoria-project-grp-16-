@@ -1,0 +1,306 @@
+import React, { useState, useEffect } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
+import { api } from '../services/api';
+import toast from 'react-hot-toast';
+import { 
+  AcademicCapIcon, 
+  ChartBarIcon, 
+  ClipboardDocumentListIcon,
+  UserIcon,
+  ArrowRightIcon
+} from '@heroicons/react/24/outline';
+
+const Dashboard = () => {
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
+  const [academicRecord, setAcademicRecord] = useState(null);
+  const [careerTest, setCareerTest] = useState(null);
+  const [careerPreference, setCareerPreference] = useState(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetchAllData();
+  }, []);
+
+  // Refresh data when component becomes visible (user returns from other pages)
+  useEffect(() => {
+    const handleVisibilityChange = () => {
+      if (!document.hidden) {
+        fetchAllData();
+      }
+    };
+
+    const handleFocus = () => {
+      fetchAllData();
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('focus', handleFocus);
+    
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, []);
+
+  const fetchAllData = async () => {
+    try {
+      console.log('Fetching all dashboard data...');
+      
+      // Fetch academic record
+      let academicData = null;
+      try {
+        const academicResponse = await api.get('/academic/record');
+        academicData = academicResponse.data;
+        setAcademicRecord(academicData);
+        console.log('Academic record fetched:', academicData);
+      } catch (error) {
+        if (error.response?.status !== 404) {
+          console.error('Failed to fetch academic record:', error);
+        }
+      }
+
+      // Fetch preferred career test results (returns null if not completed)
+      try {
+        const testResponse = await api.get('/aptitude/test');
+        setCareerTest(testResponse.data ?? null);
+      } catch (error) {
+        if (error.response?.status !== 404) {
+          console.error('Failed to fetch career test:', error);
+        }
+        setCareerTest(null);
+      }
+
+      // Check if career preference is set in academic record
+      console.log('Checking career preference status...');
+      console.log('Academic data career_preference_detailed:', academicData?.career_preference_detailed);
+      console.log('Academic data career_preference:', academicData?.career_preference);
+      
+      if (academicData?.career_preference_detailed) {
+        setCareerPreference(academicData.career_preference);
+        console.log('✅ Career preference completed:', academicData.career_preference);
+      } else {
+        setCareerPreference(null);
+        console.log('❌ Career preference not completed');
+      }
+
+    } catch (error) {
+      console.error('Error fetching data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleLogout = () => {
+    logout();
+    toast.success('Logged out successfully');
+    navigate('/login');
+  };
+
+  const refreshData = () => {
+    setLoading(true);
+    fetchAllData();
+  };
+
+  const steps = [
+    {
+      id: 1,
+      title: 'Academic Information',
+      description: 'Enter your 10th and 12th board marks and career choice',
+      icon: AcademicCapIcon,
+      path: '/academic-form',
+      completed: !!academicRecord
+    },
+    {
+      id: 2,
+      title: 'Your Preferred Career Test',
+      description: '15 random questions based on your chosen career field',
+      icon: ClipboardDocumentListIcon,
+      path: '/aptitude-test',
+      completed: !!careerTest
+    },
+    {
+      id: 3,
+      title: 'Career Preference',
+      description: 'Tell us about your career interests in detail',
+      icon: UserIcon,
+      path: '/career-preference',
+      completed: !!careerPreference
+    },
+    {
+      id: 4,
+      title: 'View Results',
+      description: 'See your career prediction results',
+      icon: ChartBarIcon,
+      path: '/results',
+      completed: false,
+      alwaysAvailable: !!academicRecord
+    }
+  ];
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-primary-50 via-white to-secondary-50 dark:from-gray-900 dark:via-gray-800 dark:to-gray-900 transition-colors duration-300">
+      {/* Header */}
+      <header className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700 transition-colors duration-300">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex justify-between items-center py-4">
+            <div>
+              <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent dark:from-blue-400 dark:to-purple-400">Career Predictor</h1>
+              <p className="text-gray-600 dark:text-gray-400">Welcome back, {user?.name}!</p>
+            </div>
+            <div className="flex space-x-4">
+              <button
+                onClick={refreshData}
+                className="btn-secondary"
+                disabled={loading}
+              >
+                {loading ? 'Refreshing...' : 'Refresh Data'}
+              </button>
+              <button
+                onClick={handleLogout}
+                className="btn-secondary"
+              >
+                Logout
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      {/* Main Content */}
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <div className="mb-8">
+          <h2 className="text-3xl font-bold text-gray-900 dark:text-white mb-4">
+            Complete Your Profile
+          </h2>
+          <p className="text-gray-600 dark:text-gray-400">
+            Follow these steps to get your personalized career prediction
+          </p>
+        </div>
+
+        {/* Progress Steps */}
+        <div className="space-y-6">
+          {steps.map((step, index) => {
+            const Icon = step.icon;
+            const isCompleted = step.completed;
+            const isCurrent = !isCompleted && steps.slice(0, index).every(s => s.completed);
+            const isViewResults = step.id === 4; // View Results step
+            const isViewResultsAvailable = isViewResults && step.alwaysAvailable;
+            
+            return (
+              <div
+                key={step.id}
+                className={`card transition-all duration-200 ${
+                  isCompleted 
+                    ? 'border-green-200 dark:border-green-800 bg-green-50 dark:bg-green-900/20' 
+                    : isCurrent 
+                    ? 'border-primary-200 dark:border-primary-700 bg-primary-50 dark:bg-primary-900/20' 
+                    : isViewResultsAvailable
+                    ? 'border-blue-200 dark:border-blue-800 bg-blue-50 dark:bg-blue-900/20'
+                    : 'border-gray-200 dark:border-gray-700'
+                }`}
+              >
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center space-x-4">
+                    <div
+                      className={`flex-shrink-0 w-12 h-12 rounded-full flex items-center justify-center ${
+                        isCompleted
+                          ? 'bg-green-500 text-white'
+                          : isCurrent
+                          ? 'bg-primary-500 text-white'
+                          : isViewResultsAvailable
+                          ? 'bg-blue-500 text-white'
+                          : 'bg-secondary-200 text-secondary-600'
+                      }`}
+                    >
+                      {isCompleted ? (
+                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                        </svg>
+                      ) : (
+                        <Icon className="w-6 h-6" />
+                      )}
+                    </div>
+                    
+                    <div>
+                      <h3 className={`text-lg font-semibold ${
+                        isCompleted ? 'text-green-800 dark:text-green-300' : isCurrent ? 'text-primary-800 dark:text-primary-300' : isViewResultsAvailable ? 'text-blue-800 dark:text-blue-300' : 'text-gray-800 dark:text-gray-200'
+                      }`}>
+                        {step.title}
+                      </h3>
+                      <p className={`text-sm ${
+                        isCompleted ? 'text-green-600 dark:text-green-400' : isCurrent ? 'text-primary-600 dark:text-primary-400' : isViewResultsAvailable ? 'text-blue-600 dark:text-blue-400' : 'text-gray-600 dark:text-gray-400'
+                      }`}>
+                        {step.description}
+                      </p>
+                    </div>
+                  </div>
+                  
+                  <div className="flex items-center space-x-2">
+                    {isCompleted && !isViewResults && (
+                      <span className="text-green-600 text-sm font-medium flex items-center">
+                        <svg className="w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+                          <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
+                        </svg>
+                        Completed
+                      </span>
+                    )}
+                    {isViewResultsAvailable && (
+                      <Link
+                        to={step.path}
+                        className="btn-primary flex items-center space-x-2"
+                      >
+                        <span>View Results</span>
+                        <ArrowRightIcon className="w-4 h-4" />
+                      </Link>
+                    )}
+                    {isCurrent && !isViewResults && (
+                      <Link
+                        to={step.path}
+                        className="btn-primary flex items-center space-x-2"
+                      >
+                        <span>Start</span>
+                        <ArrowRightIcon className="w-4 h-4" />
+                      </Link>
+                    )}
+                    {!isCompleted && !isCurrent && !isViewResultsAvailable && (
+                      <span className="text-gray-400 dark:text-gray-500 text-sm">Locked</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Quick Stats */}
+        {academicRecord && (
+          <div className="mt-8 grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="card text-center hover:scale-105 transition-transform duration-200">
+              <div className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent dark:from-blue-400 dark:to-purple-400">
+                {Object.keys(academicRecord.tenth_marks || {}).length}
+              </div>
+              <div className="text-sm text-gray-600 dark:text-gray-400">10th Subjects</div>
+            </div>
+            <div className="card text-center hover:scale-105 transition-transform duration-200">
+              <div className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent dark:from-blue-400 dark:to-purple-400">
+                {Object.keys(academicRecord.twelfth_marks || {}).length}
+              </div>
+              <div className="text-sm text-gray-600 dark:text-gray-400">12th Subjects</div>
+            </div>
+            <div className="card text-center hover:scale-105 transition-transform duration-200">
+              <div className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent dark:from-blue-400 dark:to-purple-400">
+                {academicRecord.current_degree ? 'Yes' : 'No'}
+              </div>
+              <div className="text-sm text-gray-600 dark:text-gray-400">Current Degree</div>
+            </div>
+          </div>
+        )}
+      </main>
+    </div>
+  );
+};
+
+export default Dashboard;
+
